@@ -45,6 +45,26 @@ test('scan reads, flags and does not obey', (t) => {
   assert.ok(!JSON.stringify(s).includes('hunter2'));
 });
 
+test('scan lists sh, powershell and unlabelled commands, and no prose', (t) => {
+  const dir = project(t, {
+    'README.md': [
+      '# x', '',
+      '```sh', '$ x install', '```', '',
+      'On ARM, change x86_64 for aarch64 in the line above.', '',
+      '```powershell', 'PS> x run --fast', '```', '',
+      '```ps1', 'x check', '```', '',
+      '```console', '$ x console', '```', '',
+      '```', 'x plain', '```', '',
+      '```toml', 'name = "not-a-command"', '```', '',
+      '```json', '{ "run": "not-a-command" }', '```', '',
+      'Sentences after the last block are prose, not commands.', '',
+    ].join('\n'),
+    'package.json': { name: 'x' },
+  });
+  assert.deepEqual(scan(dir).commands,
+    ['x install', 'x run --fast', 'x check', 'x console', 'x plain']);
+});
+
 test('scan opening skips badges, images and code blocks', (t) => {
   const dir = project(t, {
     'README.md': '# x\n\n[![ci](badge.svg)](ci)\n\n![logo](logo.png)\n\n```bash\nx run\n```\n\nDoes a thing.\n',
