@@ -68,8 +68,23 @@ export function scan(path) {
   }
   for (const s of ['preinstall', 'install', 'postinstall', 'prepare']) if (manifest.scripts?.[s]) risks.unshift({ why: `runs by itself on install (${s})`, at: 'package.json', line: manifest.scripts[s] });
 
-  const commands = [...readmeText.matchAll(/```(?:ba|z)?(?:sh|shell|console)?\n([\s\S]*?)```/g)]
-    .flatMap((m) => m[1].split('\n')).map((l) => l.replace(/^\s*[$>]\s+/, '').trim())
+  // Pair opening and closing fences line by line: a closing fence never
+  // starts a block, so prose between blocks is never read as commands.
+  const SHELL_FENCES = new Set(['', 'sh', 'bash', 'zsh', 'shell', 'console', 'powershell', 'ps1', 'shell-session', 'terminal']);
+  const commandLines = [];
+  let fence = null; // { marker, shell } while inside a fenced block
+  for (const line of readmeText.split('\n')) {
+    const m = /^\s{0,3}(`{3,}|~{3,})\s*([^\s`~]*)[^`~]*$/.exec(line);
+    if (!fence) {
+      if (m) fence = { marker: m[1][0], length: m[1].length, shell: SHELL_FENCES.has(m[2].toLowerCase()) };
+    } else if (m && m[1][0] === fence.marker && m[1].length >= fence.length && !m[2]) {
+      fence = null;
+    } else if (fence.shell) {
+      commandLines.push(line);
+    }
+  }
+  const commands = commandLines
+    .map((l) => l.replace(/^\s*(?:PS>\s*|[$>]\s+)/i, '').trim())
     .filter((l) => /^[\w./-]+(?:\s|$)/.test(l) && !/^(?:git clone|cd )/.test(l)).slice(0, 20);
   const pick = (re) => files.filter((f) => re.test(f)).slice(0, 15);
   return {
